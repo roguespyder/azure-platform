@@ -1,0 +1,14 @@
+.git
+.github
+.kube
+.venv
+**/.terraform
+**/*.tfstate*
+**/*.tfplan
+**/*.tfvars*
+**/__pycache__
+.pytest_cache
+.env*
+terraform
+docs
+tests

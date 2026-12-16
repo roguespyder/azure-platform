@@ -77,3 +77,20 @@ Additional node pools and surge upgrades require more quota.
 
 SKU availability and Terraform planning do not guarantee
 successful Azure provisioning.
+
+## RogueSpyder Cloud AI
+
+The application layer is a Python FastAPI service with a lightweight
+browser interface, automated tests and container-based delivery.
+
+The intended AI backend is Microsoft Foundry / Azure OpenAI.
+
+Application documentation:
+[Cloud AI architecture](docs/09-cloud-ai-application.md).
+
+Validate locally:
+
+    ./rs_validate_app.sh
+
+The initial application foundation does not require AI credentials
+or create additional Azure infrastructure.

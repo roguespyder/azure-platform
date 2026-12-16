@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RogueSpyder Cloud AI</title>
+<style>
+:root {
+    color-scheme: dark;
+    font-family: system-ui, sans-serif;
+    background: #080d17;
+    color: #e2e8f0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1050px; margin: auto; padding: 48px 24px; }
+.eyebrow { color: #38bdf8; letter-spacing: 3px; font-size: 12px; }
+h1 { font-size: clamp(32px, 5vw, 52px); margin: 12px 0; }
+h2 { font-size: 18px; }
+p { color: #94a3b8; line-height: 1.6; }
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin: 30px 0;
+}
+.card, section {
+    background: #111827;
+    border: 1px solid #263449;
+    border-radius: 12px;
+    padding: 22px;
+}
+.label { color: #94a3b8; font-size: 12px; text-transform: uppercase; }
+.value { font-size: 18px; margin-top: 10px; overflow-wrap: anywhere; }
+.good { color: #34d399; }
+.pending { color: #fbbf24; }
+textarea {
+    width: 100%;
+    min-height: 100px;
+    background: #080d17;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 14px;
+    font: inherit;
+}
+button {
+    background: #0284c7;
+    color: white;
+    border: 0;
+    border-radius: 8px;
+    padding: 12px 20px;
+    margin-top: 12px;
+    cursor: pointer;
+}
+pre { white-space: pre-wrap; color: #94a3b8; }
+footer { margin-top: 30px; color: #64748b; font-size: 13px; }
+a { color: #38bdf8; }
+</style>
+</head>
+<body>
+<main>
+<div class="eyebrow">ROGUESPYDER / AZURE PLATFORM</div>
+<h1>Cloud AI</h1>
+<p>Infrastructure as code. Kubernetes. Automated delivery.
+Microsoft Foundry.</p>
+
+<div class="grid">
+    <div class="card">
+        <div class="label">Application</div>
+        <div class="value" id="health">Checking...</div>
+    </div>
+    <div class="card">
+        <div class="label">Runtime</div>
+        <div class="value" id="platform">Checking...</div>
+    </div>
+    <div class="card">
+        <div class="label">AI Provider</div>
+        <div class="value pending" id="provider">Checking...</div>
+    </div>
+    <div class="card">
+        <div class="label">Version</div>
+        <div class="value" id="version">Checking...</div>
+    </div>
+</div>
+
+<section>
+<h2>AI Workspace</h2>
+<p>Microsoft Foundry integration is pending.
+This interface currently validates the application API contract.</p>
+<form id="chat">
+<textarea id="message" maxlength="4000" required
+placeholder="Enter a message..."></textarea>
+<button type="submit">Send message</button>
+</form>
+<pre id="response"></pre>
+</section>
+
+<footer>
+RogueSpyder Cloud AI |
+<a href="/docs">API documentation</a> |
+<a href="/api/info">Runtime information</a>
+</footer>
+</main>
+
+<script>
+async function initialize() {
+    try {
+        const health = await fetch("/healthz").then(r => r.json());
+        const info = await fetch("/api/info").then(r => r.json());
+
+        document.getElementById("health").textContent = health.status;
+        document.getElementById("health").className = "value good";
+        document.getElementById("platform").textContent = info.platform;
+        document.getElementById("provider").textContent =
+            info.ai_status.replaceAll("_", " ");
+        document.getElementById("version").textContent = info.version;
+    } catch {
+        document.getElementById("health").textContent = "Unavailable";
+    }
+}
+
+document.getElementById("chat").addEventListener("submit", async event => {
+    event.preventDefault();
+    const output = document.getElementById("response");
+
+    try {
+        const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                message: document.getElementById("message").value
+            })
+        });
+
+        const data = await response.json();
+        output.textContent = JSON.stringify(data, null, 2);
+    } catch {
+        output.textContent = "Application request failed.";
+    }
+});
+
+initialize();
+</script>
+</body>
+</html>
