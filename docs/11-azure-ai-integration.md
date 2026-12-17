@@ -84,9 +84,13 @@ created by the application deployment.
 
 ## Verification and technical debt
 
-Live inference acceptance has not yet been recorded as successful. The
-acceptance script prints only whether a nonempty response arrived and does
-not print model content or identity tokens.
+Live acceptance passed on 2026-12-16 after deploying commit
+`761abbe33f5ab530f30a9dc4190221c77b8d1e08`. GitHub Actions run
+`49952801544` passed its Python tests, image publication and AKS deployment
+jobs. The repository-local acceptance script verified deployment readiness,
+workload identity configuration, health, readiness and configured model
+information; one real `/api/chat` request returned a nonempty response. The
+script does not print model content or identity tokens.
 
 GitHub Actions currently reports Node.js deprecation warnings for one or
 more JavaScript actions. Update or replace affected actions before GitHub's
