@@ -32,6 +32,8 @@ jobs:
   container:
     name: Build and publish container
     needs: test
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -64,6 +66,7 @@ jobs:
             org.opencontainers.image.source=https://github.com/roguespyder/azure-platform
 
       - name: Build container
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -72,3 +75,88 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+
+  deploy:
+    name: Deploy and validate AKS
+    needs: container
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    concurrency:
+      group: azure-platform-deployment
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: latest
+
+      - uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: latest
+
+      - name: Configure AKS access
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ vars.AZURE_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AZURE_AKS_NAME }}
+          admin: 'false'
+          use-kubelogin: 'true'
+
+      - name: Deploy immutable container image
+        env:
+          IMAGE_DIGEST: ${{ needs.container.outputs.digest }}
+        run: |
+          set -euo pipefail
+
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+
+          IMAGE="ghcr.io/roguespyder/azure-platform@$IMAGE_DIGEST"
+
+          kubectl apply -f kubernetes/service.yaml
+
+          kubectl set image             --local             -f kubernetes/deployment.yaml             cloud-ai="$IMAGE"             -o yaml | kubectl apply -f -
+
+          kubectl rollout status             deployment/cloud-ai             -n cloud-ai             --timeout=300s
+
+      - name: Validate deployed application
+        run: |
+          set -euo pipefail
+
+          kubectl get deployment,pods,service -n cloud-ai
+
+          kubectl port-forward             -n cloud-ai             service/cloud-ai 18080:80             > /tmp/cloud-ai-port-forward.log 2>&1 &
+
+          PF_PID=$!
+          trap 'kill "$PF_PID" 2>/dev/null || true' EXIT
+
+          curl --fail --silent --show-error             --retry 20 --retry-connrefused --retry-delay 2             http://127.0.0.1:18080/healthz |
+            jq -e '.status == "healthy"'
+
+          curl --fail --silent --show-error             http://127.0.0.1:18080/readyz |
+            jq -e '.status == "ready"'
+
+          curl --fail --silent --show-error             http://127.0.0.1:18080/api/info |
+            jq -e 'select(.platform == "Azure Kubernetes Service")'
+
+      - name: Deployment diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -n cloud-ai || true
+          kubectl describe deployment cloud-ai -n cloud-ai || true
+          kubectl get events -n cloud-ai             --sort-by=.lastTimestamp || true
