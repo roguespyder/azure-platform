@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from openai import APIConnectionError, APITimeoutError, AzureOpenAI, RateLimitError, APIStatusError
+from openai import APIConnectionError, APITimeoutError, OpenAI, RateLimitError, APIStatusError
 from pydantic import BaseModel, Field
 
 
@@ -39,9 +39,11 @@ def _azure_client():
     )
     endpoint, _ = ai_configuration()
     base_url = f"{endpoint.rstrip('/')}/openai/v1/"
-    return AzureOpenAI(
+    return OpenAI(
         base_url=base_url,
-        azure_ad_token_provider=token_provider,
+        # The v1 API uses standard Bearer authentication; this callable
+        # supplies a short-lived Entra token, never an API key.
+        api_key=token_provider,
         timeout=REQUEST_TIMEOUT_SECONDS,
         max_retries=1,
     )
