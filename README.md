@@ -10,9 +10,9 @@ Cloud-native platform engineering on Microsoft Azure.
 - Azure RBAC
 - Azure CNI Overlay networking
 - Managed identities
-- GitHub Actions CI/CD (planned)
-- GitHub Container Registry (planned)
-- GitHub-to-Azure OIDC federation (planned)
+- GitHub Actions CI/CD with immutable image deployment
+- GitHub Container Registry
+- GitHub-to-Azure OIDC federation
 - GitOps reconciliation (planned)
 
 ## Initial infrastructure
@@ -86,11 +86,12 @@ browser interface, automated tests and container-based delivery.
 The intended AI backend is Microsoft Foundry / Azure OpenAI.
 
 Application documentation:
-[Cloud AI architecture](docs/09-cloud-ai-application.md).
+[Cloud AI architecture](docs/09-cloud-ai-application.md) and
+[Azure AI integration](docs/11-azure-ai-integration.md).
 
 Validate locally:
 
     ./rs_validate_app.sh
 
-The initial application foundation does not require AI credentials
-or create additional Azure infrastructure.
+The application uses AKS workload identity for Azure OpenAI and does not
+require or contain API keys.

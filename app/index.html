@@ -86,12 +86,11 @@ Microsoft Foundry.</p>
 
 <section>
 <h2>AI Workspace</h2>
-<p>Microsoft Foundry integration is pending.
-This interface currently validates the application API contract.</p>
+<p>Send a prompt to the configured Azure OpenAI deployment.</p>
 <form id="chat">
 <textarea id="message" maxlength="4000" required
 placeholder="Enter a message..."></textarea>
-<button type="submit">Send message</button>
+<button id="send" type="submit">Send message</button>
 </form>
 <pre id="response"></pre>
 </section>
@@ -114,6 +113,10 @@ async function initialize() {
         document.getElementById("platform").textContent = info.platform;
         document.getElementById("provider").textContent =
             info.ai_status.replaceAll("_", " ");
+        document.querySelector("section p").textContent =
+            info.ai_status === "configured"
+                ? `Azure OpenAI deployment: ${info.ai_deployment}`
+                : "Azure OpenAI is not configured in this environment.";
         document.getElementById("version").textContent = info.version;
     } catch {
         document.getElementById("health").textContent = "Unavailable";
@@ -123,6 +126,10 @@ async function initialize() {
 document.getElementById("chat").addEventListener("submit", async event => {
     event.preventDefault();
     const output = document.getElementById("response");
+    const button = document.getElementById("send");
+    if (button.disabled) return;
+    button.disabled = true;
+    output.textContent = "Waiting for Azure OpenAI...";
 
     try {
         const response = await fetch("/api/chat", {
@@ -134,9 +141,12 @@ document.getElementById("chat").addEventListener("submit", async event => {
         });
 
         const data = await response.json();
-        output.textContent = JSON.stringify(data, null, 2);
+        if (!response.ok) throw new Error(data.detail || "Request failed.");
+        output.textContent = data.response;
     } catch {
-        output.textContent = "Application request failed.";
+        output.textContent = "The request failed. Check provider configuration or try again.";
+    } finally {
+        button.disabled = false;
     }
 });
 

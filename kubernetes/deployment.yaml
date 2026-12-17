@@ -13,8 +13,10 @@ spec:
     metadata:
       labels:
         app: cloud-ai
+        azure.workload.identity/use: "true"
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: cloud-ai
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -33,6 +35,10 @@ spec:
               value: development
             - name: APP_PLATFORM
               value: Azure Kubernetes Service
+            - name: AZURE_OPENAI_ENDPOINT
+              value: https://aoai-roguespyder-0f8deb02.openai.azure.com/
+            - name: AZURE_OPENAI_DEPLOYMENT
+              value: gpt-4.1-mini
           resources:
             requests:
               cpu: 100m

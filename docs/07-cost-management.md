@@ -59,6 +59,11 @@ Review subscription-level Cost Management and Budgets.
 
 A budget alert is not a hard spending limit.
 
+Azure OpenAI `GlobalStandard` deployment capacity is not a spending cap.
+Review model usage and actual billing in Azure Cost Management. Live
+inference is kept out of routine CI and is performed only by the explicit
+acceptance script. See [Azure AI integration](11-azure-ai-integration.md).
+
 Budget configuration and actual recurring costs must be verified
 in the Azure Portal.
 
