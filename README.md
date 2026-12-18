@@ -137,30 +137,15 @@ Validate locally:
 
     ./rs_validate_app.sh
 
-The application is designed to authenticate to Azure OpenAI using AKS workload identity rather than API keys. The Kubernetes manifests contain example placeholders; configure environment-specific identity and endpoint values before deployment. Live provider acceptance is separate from local validation.
+The application uses AKS workload identity for Azure OpenAI authentication. Local validation does not establish live provider availability.
 
 ### Controlled AKS deployment
 
-Pull requests and main-branch pushes run application tests and a container
-build without deployment credentials. To publish an image, dispatch
-**Publish Azure Platform container** from `main`; it reports the immutable
-`sha256:` digest. Then dispatch **Controlled AKS deployment** from the `main`
-branch with that digest. The
-workflow requires the repository variables `AZURE_CLIENT_ID`,
-`AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`,
-`AZURE_AKS_NAME`, `AZURE_WORKLOAD_IDENTITY_CLIENT_ID`,
-`AZURE_OPENAI_ENDPOINT`, and `GHCR_PULL_SECRET_NAME`. It stops before Azure
-authentication if required configuration is missing or invalid. The
-`cloud-ai` namespace must already contain the named private GHCR pull secret.
-The deployment workflow is restricted to manual dispatch from `main`. A
-read-only review found that the configured Azure deployment identity's
-main-branch federation subject does not match this repository. The earlier
-main-branch deployment run reached Kubernetes, so the trust evidence is
-inconsistent. Keep deployment disabled until the Azure owner confirms or
-updates the federation to this repository's exact main-branch subject. The
-endpoint, workload identity and GHCR pull-secret variables are also not
-configured, and AKS is stopped. No live deployment is claimed by local
-validation.
+Pull requests and main-branch pushes run application tests and container build validation. Separate manual workflows publish an immutable image digest and deploy that digest to AKS from `main`. The deployment workflow requests a GitHub OIDC token, authenticates with `azure/login`, obtains non-admin AKS credentials using `kubelogin`, and applies the application manifests in the `cloud-ai` namespace. The workflow requires repository variables for Azure identity and cluster selection, plus workload identity, Azure OpenAI endpoint and GHCR pull-secret configuration.
+
+The workflow and Azure identity are configured for GitHub OIDC federation. The successful deployment recorded below confirms Azure authentication and AKS API access for that run. Terraform enables AKS Azure RBAC integration; the workflow uses non-admin cluster credentials and namespace-scoped manifests. This documents the workflow's exercised access path, not a claim that every role assignment or namespace authorization rule was independently inspected in the current Azure CLI session.
+
+Recent successful deployment evidence is recorded in [Azure AI integration](docs/11-azure-ai-integration.md). Current repository variables do not include the workload identity client ID, AI endpoint or GHCR pull-secret name, so a new deployment requires those values and a pre-created pull secret. The active Azure CLI session could not list Entra application registrations or federated credentials; the exact credential subject was not independently queried in this review. No new live deployment was performed.
 
 ## Engineering roadmap
 

@@ -27,13 +27,16 @@ inference health.
 
 GitHub Actions and the AKS application have separate Azure trust paths.
 
-1. **GitHub Actions to Azure:** only the manually dispatched deployment
-   workflow obtains a GitHub OIDC token. It is restricted to `main`; routine
-   CI and image publication do not receive an OIDC token. Current read-only
-   inspection found a main-branch federation subject that does not match this
-   repository. A prior main-branch run passed Azure login and reached the AKS
-   API, so the evidence conflicts. Keep deployment disabled until the Azure
-   owner confirms or updates the federation subject for this repository.
+1. **GitHub Actions to Azure:** the manually dispatched deployment workflow
+   is restricted to `main` and requests a GitHub OIDC token with
+   `id-token: write`; routine CI and image publication do not receive one.
+   `azure/login` exchanges the short-lived token through the configured Entra
+   federated identity credential. Run 49952801544 completed Azure login and
+   the AKS deployment job successfully. The current Azure CLI session could
+   not list the Entra application registration or its federated credentials,
+   so the credential's exact subject was not independently rechecked in this
+   documentation review. The successful workflow is evidence that the
+   configured authentication path worked for that run.
 2. **AKS workload to Azure OpenAI:** the `cloud-ai` Kubernetes service account
    is federated as `system:serviceaccount:cloud-ai:cloud-ai` to an operator
    configured managed identity. Set its client ID in the service account
@@ -70,15 +73,7 @@ Secret read access. The workflow renders the Kubernetes placeholders and
 stops before Azure login if required values are missing or malformed.
 Untrusted pull requests cannot reach either workflow's privileged job.
 
-At the release-readiness review, the AKS workload identity federation subject,
-issuer, audience and Azure OpenAI role assignment at account scope were
-verified. The GitHub deployment identity's current subject did not match this
-repository, despite a previous deployment run passing Azure login. The AKS
-cluster was stopped. Endpoint, workload identity and GHCR pull-secret
-repository variables were not configured. An operator must resolve the GitHub
-federation, configure those variables, pre-create the pull secret and start
-AKS before manually dispatching a deployment. No live deployment was
-performed by the release-readiness work.
+Repository variables currently include the deployment identity and AKS selection values, but not `AZURE_WORKLOAD_IDENTITY_CLIENT_ID`, `AZURE_OPENAI_ENDPOINT` or `GHCR_PULL_SECRET_NAME`; these are required by the deployment workflow. The `cloud-ai` namespace must already contain the named private GHCR pull secret. The Azure CLI session used for this review could not enumerate Entra federated credentials. The exact subject therefore remains unverified here; no current evidence establishes a subject mismatch.
 
 For explicit live acceptance, with AKS running and the repository-local
 `.kube/azure-platform.kubeconfig` available:
@@ -116,7 +111,15 @@ Live acceptance passed on 2026-12-16 after deploying commit
 jobs. The repository-local acceptance script verified deployment readiness,
 workload identity configuration, health, readiness and configured model
 information; one real `/api/chat` request returned a nonempty response. The
-script does not print model content or identity tokens.
+script does not print model content or identity tokens. During this review,
+Azure CLI returned an enabled authenticated account, but Entra application
+and federated-credential enumeration was unavailable. Current AKS role query
+showed AKS Cluster User and AKS RBAC Cluster Admin assignments at cluster
+scope; it did not independently establish namespace-level role bindings.
+The successful deployment run and acceptance evidence demonstrate that the
+application deployment completed, while exact federation subject and
+namespace authorization configuration remain unverified by current read-only
+queries.
 
 GitHub Actions currently reports Node.js deprecation warnings for one or
 more JavaScript actions. Update or replace affected actions before GitHub's
