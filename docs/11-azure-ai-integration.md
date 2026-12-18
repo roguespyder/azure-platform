@@ -9,8 +9,8 @@ calls the Azure OpenAI v1 chat completions API from AKS.
 
 | Setting | Value |
 |---|---|
-| Account | `aoai-roguespyder-0f8deb02` |
-| Endpoint | `https://aoai-roguespyder-0f8deb02.openai.azure.com/` |
+| Account | An Azure OpenAI resource configured by the operator |
+| Endpoint | `https://<your-resource>.openai.azure.com/` |
 | Deployment/model | `gpt-4.1-mini` |
 | Model version | `2025-04-14` |
 | SKU | `GlobalStandard`, capacity 1 |
@@ -27,14 +27,18 @@ inference health.
 
 GitHub Actions and the AKS application have separate Azure trust paths.
 
-1. **GitHub Actions to Azure:** Actions obtains a GitHub OIDC token and
-   `azure/login` exchanges it for Azure access. The workflow identity deploys
-   the immutable GHCR image digest to AKS.
+1. **GitHub Actions to Azure:** only the manually dispatched deployment
+   workflow obtains a GitHub OIDC token. It is restricted to `main`; routine
+   CI and image publication do not receive an OIDC token. Current read-only
+   inspection found a main-branch federation subject that does not match this
+   repository. A prior main-branch run passed Azure login and reached the AKS
+   API, so the evidence conflicts. Keep deployment disabled until the Azure
+   owner confirms or updates the federation subject for this repository.
 2. **AKS workload to Azure OpenAI:** the `cloud-ai` Kubernetes service account
-   is federated as `system:serviceaccount:cloud-ai:cloud-ai` to managed
-   identity `id-roguespyder-cloud-ai` (client ID
-   `020a3a13-4e2a-4995-859c-d11462581ed2`). The identity has Cognitive
-   Services OpenAI User at the account scope. AKS projects a workload identity
+   is federated as `system:serviceaccount:cloud-ai:cloud-ai` to an operator
+   configured managed identity. Set its client ID in the service account
+   annotation and grant the identity Cognitive Services OpenAI User at the
+   account scope. AKS projects a workload identity
    token; `WorkloadIdentityCredential` exchanges it for an Entra token scoped
    to `https://cognitiveservices.azure.com/.default`.
 
@@ -53,6 +57,28 @@ can still affect an inference request.
 Run local tests and build the container with:
 
     ./rs_validate_app.sh
+
+Container publication and AKS deployment use separate manual workflows from
+`main`. Publication reruns tests and validates the container build, then
+reports an immutable digest. Deployment requires that digest and the repository
+variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+`AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_AKS_NAME`,
+`AZURE_WORKLOAD_IDENTITY_CLIENT_ID`, `AZURE_OPENAI_ENDPOINT`, and
+`GHCR_PULL_SECRET_NAME`. The `cloud-ai` namespace must already contain that
+private GHCR pull secret. The deployment identity does not receive Kubernetes
+Secret read access. The workflow renders the Kubernetes placeholders and
+stops before Azure login if required values are missing or malformed.
+Untrusted pull requests cannot reach either workflow's privileged job.
+
+At the release-readiness review, the AKS workload identity federation subject,
+issuer, audience and Azure OpenAI role assignment at account scope were
+verified. The GitHub deployment identity's current subject did not match this
+repository, despite a previous deployment run passing Azure login. The AKS
+cluster was stopped. Endpoint, workload identity and GHCR pull-secret
+repository variables were not configured. An operator must resolve the GitHub
+federation, configure those variables, pre-create the pull secret and start
+AKS before manually dispatching a deployment. No live deployment was
+performed by the release-readiness work.
 
 For explicit live acceptance, with AKS running and the repository-local
 `.kube/azure-platform.kubeconfig` available:

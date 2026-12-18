@@ -7,13 +7,21 @@ NAMESPACE=cloud-ai
 DEPLOYMENT=cloud-ai
 SERVICE=cloud-ai
 LOCAL_PORT="${AZURE_APP_LOCAL_PORT:-18089}"
+EXPECTED_CLIENT_ID="${AZURE_WORKLOAD_IDENTITY_CLIENT_ID:-}"
 
 [[ -r "$KUBECONFIG_PATH" ]] || { echo "Missing $KUBECONFIG_PATH" >&2; exit 1; }
 kubectl --kubeconfig "$KUBECONFIG_PATH" -n "$NAMESPACE" rollout status \
   "deployment/$DEPLOYMENT" --timeout=180s
-kubectl --kubeconfig "$KUBECONFIG_PATH" -n "$NAMESPACE" get \
-  serviceaccount/cloud-ai -o jsonpath='{.metadata.annotations.azure\.workload\.identity/client-id}' |
-  grep -Fx '020a3a13-4e2a-4995-859c-d11462581ed2' >/dev/null
+if [[ -n "$EXPECTED_CLIENT_ID" ]]; then
+  ACTUAL_CLIENT_ID="$(kubectl --kubeconfig "$KUBECONFIG_PATH" -n "$NAMESPACE" get \
+    serviceaccount/cloud-ai -o jsonpath='{.metadata.annotations.azure\.workload\.identity/client-id}')"
+  [[ "$ACTUAL_CLIENT_ID" == "$EXPECTED_CLIENT_ID" ]] || {
+    echo "Workload identity client ID does not match AZURE_WORKLOAD_IDENTITY_CLIENT_ID." >&2
+    exit 1
+  }
+else
+  echo "Skipping identity ID comparison; set AZURE_WORKLOAD_IDENTITY_CLIENT_ID to enable it."
+fi
 kubectl --kubeconfig "$KUBECONFIG_PATH" -n "$NAMESPACE" get \
   deployment "$DEPLOYMENT" -o json | python3 -c '
 import json,sys
@@ -30,7 +38,7 @@ cleanup() { kill "$PF_PID" 2>/dev/null || true; wait "$PF_PID" 2>/dev/null || tr
 trap cleanup EXIT
 
 base="http://127.0.0.1:$LOCAL_PORT"
-for attempt in {1..30}; do
+for _ in {1..30}; do
   if curl -fsS "$base/healthz" >/dev/null; then break; fi
   sleep 1
 done
