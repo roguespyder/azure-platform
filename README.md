@@ -1,8 +1,43 @@
+<div align="center">
+
+<img src="https://github.com/roguespyder.png?size=160" width="100" alt="RogueSpyder logo">
+
 # RogueSpyder Azure Platform
 
-Cloud-native platform engineering on Microsoft Azure.
+**Cloud-native infrastructure. Secure delivery. Applied AI.**
+
+![Status](https://img.shields.io/badge/Status-Active%20Development-a78bfa?style=flat-square) ![Cloud](https://img.shields.io/badge/Cloud-Azure-0891b2?style=flat-square) ![IaC](https://img.shields.io/badge/IaC-Terraform-a78bfa?style=flat-square) ![Platform](https://img.shields.io/badge/Platform-AKS-0891b2?style=flat-square) ![CI/CD](https://img.shields.io/badge/CI/CD-GitHub%20Actions-a78bfa?style=flat-square)
+
+[Website](https://roguespyder.com) · [Engineering profile](https://github.com/roguespyder)
+
+</div>
+
+---
+
+## Overview
+
+An independent cloud platform engineering project focused on reproducible Azure infrastructure, secure application delivery and practical AI integration. The platform combines Terraform-managed infrastructure, managed Kubernetes and federated identities with a containerized application workload.
+
+> **Development status:** Active engineering environment, not a production-ready or highly available reference deployment.
 
 ## Architecture
+
+```mermaid
+flowchart LR
+    Dev[Developer] --> Repo[GitHub repository]
+    Repo --> CI[GitHub Actions]
+    CI -->|Build and publish| Registry[GitHub Container Registry]
+    CI -->|OIDC federation| Entra[Microsoft Entra ID]
+    CI -->|Deploy| AKS[Azure Kubernetes Service]
+    Terraform -->|Provision| AKS
+    Registry -->|Container image| AKS
+    AKS --> App[Cloud AI application]
+    App -->|Workload identity| AI[Azure OpenAI]
+```
+
+The diagram describes the intended delivery and identity architecture, not a claim that every external integration has passed live acceptance.
+
+### Platform capabilities
 
 - Azure Kubernetes Service
 - Terraform infrastructure as code
@@ -15,7 +50,7 @@ Cloud-native platform engineering on Microsoft Azure.
 - GitHub-to-Azure OIDC federation
 - GitOps reconciliation (planned)
 
-## Initial infrastructure
+## Reference environment
 
 | Component | Configuration |
 |---|---|
@@ -36,6 +71,8 @@ Azure compute quota is available.
 
 ## Operational entry points
 
+Run from the repository root with the appropriate Azure subscription and tooling configured. Review plans before applying or destroying infrastructure.
+
 - `./rs_azure_provision.sh` — Terraform plan
 - `./rs_azure_provision.sh --apply` — provision
 - `./rs_azure_start.sh` — start AKS
@@ -46,7 +83,7 @@ Azure compute quota is available.
 
 ## Cost management
 
-Initial VM retail price: $0.182 per running hour,
+Initial VM retail price estimate (not a current quote): $0.182 per running hour,
 excluding storage and networking.
 
 Stop the cluster between development sessions.
@@ -93,5 +130,27 @@ Validate locally:
 
     ./rs_validate_app.sh
 
-The application uses AKS workload identity for Azure OpenAI and does not
-require or contain API keys.
+The application is designed to authenticate to Azure OpenAI using AKS workload identity rather than API keys. Live provider acceptance and repository-wide secret scanning should be verified separately.
+
+## Engineering roadmap
+
+| Area | Status |
+|---|---|
+| Terraform and AKS foundation | Implemented |
+| GitHub Actions and container delivery | Implemented |
+| Federated identity and workload identity integration | Implemented; live AI acceptance to verify |
+| Additional application node pool | Disabled pending quota |
+| GitOps reconciliation | Planned |
+| High availability | Not implemented in the initial environment |
+
+---
+
+<div align="center">
+
+**RogueSpyder Technology & Engineering**
+
+*Design / Build / Validate / Iterate*
+
+[ RogueSpyder ](https://roguespyder.com) · [ GitHub ](https://github.com/roguespyder)
+
+</div>
