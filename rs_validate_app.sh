@@ -23,7 +23,7 @@ port="$(docker port "$container_id" 8080/tcp | awk -F: 'NR==1 {print $NF}')"
 
 printf '\n===== CONTAINER HEALTH CHECK =====\n'
 
-for attempt in {1..30}; do
+for _ in {1..30}; do
     if curl -fsS "http://127.0.0.1:$port/healthz"; then
         printf '\nPASS: Container health endpoint\n'
         curl -fsS "http://127.0.0.1:$port/api/info"

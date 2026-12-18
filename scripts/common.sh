@@ -7,12 +7,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 cd "$ROOT"
 
-export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+export ARM_SUBSCRIPTION_ID
 export KUBECONFIG="$ROOT/.kube/azure-platform.kubeconfig"
 
 load_platform() {
     RESOURCE_GROUP="$(terraform -chdir=terraform output -raw resource_group_name)"
     CLUSTER_NAME="$(terraform -chdir=terraform output -raw cluster_name)"
+    # shellcheck disable=SC2034 # Used by wrappers that source this shared function.
     NODE_RESOURCE_GROUP="$(terraform -chdir=terraform output -raw node_resource_group)"
 }
 

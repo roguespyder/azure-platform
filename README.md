@@ -26,9 +26,12 @@ An independent cloud platform engineering project focused on reproducible Azure 
 flowchart LR
     Dev[Developer] --> Repo[GitHub repository]
     Repo --> CI[GitHub Actions]
-    CI -->|Build and publish| Registry[GitHub Container Registry]
-    CI -->|OIDC federation| Entra[Microsoft Entra ID]
-    CI -->|Deploy| AKS[Azure Kubernetes Service]
+    CI --> Validate[Tests and build validation]
+    Operator -->|Explicit workflow dispatch| Publish[Container publishing workflow]
+    Publish -->|Immutable image| Registry
+    Operator -->|Explicit workflow dispatch| Deploy[AKS deployment workflow]
+    Deploy -->|OIDC federation| Entra
+    Deploy -->|Deploy immutable image| AKS[Azure Kubernetes Service]
     Terraform -->|Provision| AKS
     Registry -->|Container image| AKS
     AKS --> App[Cloud AI application]
@@ -51,6 +54,10 @@ The diagram describes the intended delivery and identity architecture, not a cla
 - GitOps reconciliation (planned)
 
 ## Reference environment
+
+The following values describe the current development setup. Resource names,
+quotas and SKU availability are environment-specific; use the Terraform
+variables and operator configuration for another environment.
 
 | Component | Configuration |
 |---|---|
@@ -106,7 +113,7 @@ homelab Kubernetes contexts.
 
 ## Development limitations
 
-The trial subscription currently permits four standard
+The development subscription currently permits four standard
 regional vCPUs.
 
 This initial single-node platform is not highly available.
@@ -130,7 +137,30 @@ Validate locally:
 
     ./rs_validate_app.sh
 
-The application is designed to authenticate to Azure OpenAI using AKS workload identity rather than API keys. Live provider acceptance and repository-wide secret scanning should be verified separately.
+The application is designed to authenticate to Azure OpenAI using AKS workload identity rather than API keys. The Kubernetes manifests contain example placeholders; configure environment-specific identity and endpoint values before deployment. Live provider acceptance is separate from local validation.
+
+### Controlled AKS deployment
+
+Pull requests and main-branch pushes run application tests and a container
+build without deployment credentials. To publish an image, dispatch
+**Publish Azure Platform container** from `main`; it reports the immutable
+`sha256:` digest. Then dispatch **Controlled AKS deployment** from the `main`
+branch with that digest. The
+workflow requires the repository variables `AZURE_CLIENT_ID`,
+`AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`,
+`AZURE_AKS_NAME`, `AZURE_WORKLOAD_IDENTITY_CLIENT_ID`,
+`AZURE_OPENAI_ENDPOINT`, and `GHCR_PULL_SECRET_NAME`. It stops before Azure
+authentication if required configuration is missing or invalid. The
+`cloud-ai` namespace must already contain the named private GHCR pull secret.
+The deployment workflow is restricted to manual dispatch from `main`. A
+read-only review found that the configured Azure deployment identity's
+main-branch federation subject does not match this repository. The earlier
+main-branch deployment run reached Kubernetes, so the trust evidence is
+inconsistent. Keep deployment disabled until the Azure owner confirms or
+updates the federation to this repository's exact main-branch subject. The
+endpoint, workload identity and GHCR pull-secret variables are also not
+configured, and AKS is stopped. No live deployment is claimed by local
+validation.
 
 ## Engineering roadmap
 
@@ -142,6 +172,10 @@ The application is designed to authenticate to Azure OpenAI using AKS workload i
 | Additional application node pool | Disabled pending quota |
 | GitOps reconciliation | Planned |
 | High availability | Not implemented in the initial environment |
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
 
 ---
 

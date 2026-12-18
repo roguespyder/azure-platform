@@ -16,7 +16,7 @@ connect_platform
 
 printf '\n===== VERIFY CLUSTER ACCESS =====\n'
 
-for attempt in {1..12}; do
+for _ in {1..12}; do
     if kubectl --request-timeout=15s get nodes -o wide; then
         kubectl get pods -A
         exit 0

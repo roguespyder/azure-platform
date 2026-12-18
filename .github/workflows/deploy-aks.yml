@@ -1,0 +1,114 @@
+name: Controlled AKS deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_digest:
+        description: Published GHCR image digest (sha256:<64 lowercase hex>)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-platform-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_AKS_NAME: ${{ vars.AZURE_AKS_NAME }}
+      AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+      AZURE_WORKLOAD_IDENTITY_CLIENT_ID: ${{ vars.AZURE_WORKLOAD_IDENTITY_CLIENT_ID }}
+      GHCR_PULL_SECRET_NAME: ${{ vars.GHCR_PULL_SECRET_NAME }}
+      IMAGE_DIGEST: ${{ inputs.image_digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment inputs and render manifests
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          digest = os.environ["IMAGE_DIGEST"]
+          if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+              raise SystemExit("image_digest must be sha256 followed by 64 lowercase hex characters")
+
+          for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "AZURE_RESOURCE_GROUP", "AZURE_AKS_NAME"):
+              if not os.environ.get(name):
+                  raise SystemExit(f"Required repository variable {name} is missing")
+          for name in ("AZURE_OPENAI_ENDPOINT", "AZURE_WORKLOAD_IDENTITY_CLIENT_ID", "GHCR_PULL_SECRET_NAME"):
+              if not os.environ.get(name):
+                  raise SystemExit(f"Required repository variable {name} is missing")
+          uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+          for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"):
+              if not re.fullmatch(uuid_pattern, os.environ[name]):
+                  raise SystemExit(f"Required repository variable {name} is invalid")
+
+          endpoint = os.environ["AZURE_OPENAI_ENDPOINT"].rstrip("/")
+          if not re.fullmatch(r"https://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.openai\.azure\.com", endpoint):
+              raise SystemExit("AZURE_OPENAI_ENDPOINT is missing or invalid")
+
+          client_id = os.environ["AZURE_WORKLOAD_IDENTITY_CLIENT_ID"]
+          if not re.fullmatch(uuid_pattern, client_id):
+              raise SystemExit("AZURE_WORKLOAD_IDENTITY_CLIENT_ID is missing or invalid")
+
+          pull_secret = os.environ["GHCR_PULL_SECRET_NAME"]
+          if len(pull_secret) > 63 or not re.fullmatch(r"[a-z0-9](?:[-a-z0-9]*[a-z0-9])?", pull_secret):
+              raise SystemExit("GHCR_PULL_SECRET_NAME is missing or invalid")
+
+          replacements = {
+              "${AZURE_OPENAI_ENDPOINT}": endpoint + "/",
+              "${AZURE_WORKLOAD_IDENTITY_CLIENT_ID}": client_id,
+              "${GHCR_PULL_SECRET_NAME}": pull_secret,
+              "${IMAGE}": "ghcr.io/roguespyder/azure-platform@" + digest,
+          }
+          for source, target in [
+              ("kubernetes/serviceaccount.yaml", "${AZURE_WORKLOAD_IDENTITY_CLIENT_ID}"),
+              ("kubernetes/deployment.yaml", "${AZURE_OPENAI_ENDPOINT}"),
+          ]:
+              content = Path(source).read_text()
+              for placeholder, value in replacements.items():
+                  content = content.replace(placeholder, value)
+              if re.search(r"\$\{[^}]+\}|<your-resource>", content):
+                  raise SystemExit(f"unresolved configuration placeholder in {source}")
+              Path("/tmp").joinpath(Path(source).name).write_text(content)
+          PY
+      - name: Authenticate to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.8
+      - uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: v0.2.22
+      - name: Configure AKS access
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ vars.AZURE_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AZURE_AKS_NAME }}
+          admin: 'false'
+          use-kubelogin: 'true'
+      - name: Apply reviewed manifests and immutable image
+        run: |
+          set -euo pipefail
+          kubectl apply -f /tmp/serviceaccount.yaml
+          kubectl apply -f kubernetes/service.yaml
+          kubectl apply -f /tmp/deployment.yaml
+          kubectl rollout status deployment/cloud-ai -n cloud-ai --timeout=300s
